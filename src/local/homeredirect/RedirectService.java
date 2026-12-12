@@ -9,7 +9,7 @@ public class RedirectService extends Service {
   static final String[] FIRST = {"com.yupptv.firetv", "com.netflix.ninja", "com.amazon.firebat", "org.smarttube.stable", "com.stremio.one", "com.amazon.cloud9"};
   static final long POLL_MS = 250, OPEN_TIMEOUT_MS = 12000, AMAZON_MS = 60000, ASK_MS = 10000;
   private final Handler h = new Handler();
-  private WindowManager wm; private View panel, ask; private boolean askClosed; private TextView status, badge, update; private Updater up;
+  private WindowManager wm; private View panel, ask; private boolean askClosed; private TextView status, badge, update, hint; private Updater up; private Cleanup clean; private View cleanPanel;
   private long seen, openingAt, amazonAt; private String top = ""; private boolean allowAmazon;
   private final Runnable poll = new Runnable() { public void run() {
     try { if (((PowerManager) getSystemService(POWER_SERVICE)).isInteractive()) { check(); up.tick(); } else { allowAmazon = false; badge(); } }
@@ -20,6 +20,7 @@ public class RedirectService extends Service {
     super.onCreate(); wm = (WindowManager) getSystemService(WINDOW_SERVICE);
     startForeground(1, new Notification.Builder(this).setSmallIcon(android.R.drawable.ic_menu_view)
         .setContentTitle("Simple Home").setPriority(Notification.PRIORITY_MIN).build());
+    clean = new Cleanup(this);
     up = new Updater(this, new Updater.Listener() { public void changed() { paintUpdate(); } });
     seen = System.currentTimeMillis() - 3600000; h.post(poll); Log.i(TAG, "started");
   }
@@ -31,10 +32,48 @@ public class RedirectService extends Service {
       if (e.getTimeStamp() > seen) seen = e.getTimeStamp();
     }
     if (allowAmazon && SystemClock.elapsedRealtime() - amazonAt > AMAZON_MS) allowAmazon = false;
-    if (changed && !AMAZON.equals(top)) { allowAmazon = false; openingAt = 0; hide(); }
+    if (clean.running) { hide(); closeClean(); if (clean.tick(top)) { hint(); return; } }
+    if (hint != null) { wm.removeView(hint); hint = null; allowAmazon = false; hide(); show(); status.setText(clean.result()); return; }
+    if (changed && !AMAZON.equals(top)) { allowAmazon = false; openingAt = 0; hide(); closeClean(); }
     else if (AMAZON.equals(top) && !allowAmazon && panel == null) show();
     badge();
     if (openingAt != 0 && SystemClock.elapsedRealtime() - openingAt > OPEN_TIMEOUT_MS) { openingAt = 0; hide(); }
+  }
+  private void closeClean() { if (cleanPanel != null) { wm.removeView(cleanPanel); cleanPanel = null; } }
+  private void openClean() {
+    if (cleanPanel != null) return;
+    LinearLayout box = new LinearLayout(this) { @Override public boolean dispatchKeyEvent(KeyEvent e) {
+      if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) { if (e.getAction() == KeyEvent.ACTION_UP) closeClean(); return true; }
+      return super.dispatchKeyEvent(e);
+    } };
+    box.setOrientation(LinearLayout.VERTICAL); box.setPadding(dp(30), dp(22), dp(30), dp(24)); box.setClipChildren(false); box.setClipToPadding(false);
+    GradientDrawable g = new GradientDrawable(); g.setColor(0xFF1B2733); g.setCornerRadius(dp(14)); g.setStroke(dp(1), 0xFF8A97A5); box.setBackground(g);
+    TextView t = new TextView(this); t.setText("Monthly cleanup"); t.setTextSize(24); t.setTextColor(0xFFE8EDF2); box.addView(t);
+    final TextView body = new TextView(this); body.setTextSize(16); body.setTextColor(0xFFD3DAE1); body.setLineSpacing(dp(3), 1); body.setPadding(0, dp(10), 0, dp(18)); body.setText("Looking for things to clean\u2026"); box.addView(body, new LinearLayout.LayoutParams(dp(470), -2));
+    final LinearLayout row = new LinearLayout(this); row.setClipChildren(false); box.addView(row);
+    final TextView go = button("Start"), no = button("Close"); go.setVisibility(View.GONE);
+    LinearLayout.LayoutParams m = new LinearLayout.LayoutParams(-2, -2); m.rightMargin = dp(16); row.addView(go, m); row.addView(no);
+    no.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { closeClean(); } });
+    go.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { closeClean(); clean.start(); if (!clean.running && status != null) status.setText(clean.result()); } });
+    WindowManager.LayoutParams lp = new WindowManager.LayoutParams(-2, -2, WindowManager.LayoutParams.TYPE_SYSTEM_ALERT, WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED | WindowManager.LayoutParams.FLAG_DIM_BEHIND, PixelFormat.TRANSLUCENT);
+    lp.dimAmount = 0.6f; lp.gravity = Gravity.CENTER; lp.setTitle("SimpleHomeCleanup"); wm.addView(box, lp); cleanPanel = box; no.requestFocus();
+    clean.scan(new Cleanup.Done() { public void ready() {
+      StringBuilder s = new StringBuilder("Free storage: " + Cleanup.mb(Cleanup.free()));
+      for (Cleanup.Item i : clean.items) s.append("\n\u2022 ").append(i.name).append(i.pkg.equals("com.android.packageinstaller") ? ": " : " cache: ").append(Cleanup.mb(i.cache));
+      if (!clean.installers.isEmpty()) s.append("\n\u2022 Old installer files in Download: ").append(clean.installers.size()).append(" (").append(Cleanup.mb(clean.installerBytes)).append(")");
+      boolean any = !clean.items.isEmpty() || !clean.installers.isEmpty();
+      s.append(any ? "\n\nThis also closes apps left running. You stay signed in everywhere." + (clean.items.isEmpty() ? "" : " Each app opens in turn and the screen says which buttons to press.") : "\n\nThe caches are small, so there is little to clear. Start will just close apps left running.");
+      body.setText(s); go.setVisibility(View.VISIBLE); go.requestFocus();
+    } });
+  }
+  private void hint() {
+    if (hint == null) {
+      hint = new TextView(this); hint.setTextSize(17); hint.setLineSpacing(dp(3), 1); hint.setTextColor(0xFFFFFFFF); hint.setPadding(dp(18), dp(12), dp(18), dp(12));
+      GradientDrawable g = new GradientDrawable(); g.setColor(0xF2205493); g.setCornerRadius(dp(12)); hint.setBackground(g);
+      WindowManager.LayoutParams lp = new WindowManager.LayoutParams(-2, -2, WindowManager.LayoutParams.TYPE_SYSTEM_ALERT, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, PixelFormat.TRANSLUCENT);
+      lp.gravity = Gravity.TOP | Gravity.LEFT; lp.x = dp(20); lp.y = dp(20); lp.setTitle("SimpleHomeHint"); wm.addView(hint, lp);
+    }
+    String t = clean.hint(); if (!t.contentEquals(hint.getText())) hint.setText(t);
   }
   private void closeAsk() { if (ask != null) { wm.removeView(ask); ask = null; } }
   /** With 10 s left, offer another minute. "1 more minute" has the focus, so a stray OK press does no harm. */
@@ -95,8 +134,12 @@ public class RedirectService extends Service {
     root.addView(amazon, new LinearLayout.LayoutParams(dp(141), dp(141)));
     update = new TextView(this); update.setTextSize(14); update.setGravity(Gravity.CENTER); update.setPadding(dp(16), dp(7), dp(16), dp(7));
     update.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { up.press(); } }); focusable(update, 0x00000000, 1); paintUpdate();
-    LinearLayout.LayoutParams ul = new LinearLayout.LayoutParams(-2, -2); ul.topMargin = dp(14); root.addView(update, ul);
-    status = new TextView(this); status.setTextSize(16); status.setTextColor(0xFFE8EDF2); status.setPadding(0, dp(4), 0, 0); status.setText(" "); root.addView(status);
+    LinearLayout foot = new LinearLayout(this); foot.setGravity(Gravity.CENTER); foot.setClipChildren(false); foot.addView(update);
+    TextView tidy = new TextView(this); tidy.setText("Monthly cleanup"); tidy.setTextSize(14); tidy.setTextColor(clean.due() ? 0xFFFFC857 : 0xFFB6C0CA); tidy.setPadding(dp(16), dp(7), dp(16), dp(7)); focusable(tidy, 0x00000000, 1);
+    tidy.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { openClean(); } });
+    LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-2, -2); tl.leftMargin = dp(16); foot.addView(tidy, tl);
+    LinearLayout.LayoutParams ul = new LinearLayout.LayoutParams(-2, -2); ul.topMargin = dp(14); root.addView(foot, ul);
+    status = new TextView(this); status.setTextSize(16); status.setGravity(Gravity.CENTER); status.setTextColor(0xFFE8EDF2); status.setPadding(0, dp(4), 0, 0); status.setText(" "); root.addView(status);
     WindowManager.LayoutParams lp = new WindowManager.LayoutParams(-1, -1, WindowManager.LayoutParams.TYPE_SYSTEM_ALERT,
         WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED, PixelFormat.OPAQUE);
     lp.setTitle("SimpleHome"); wm.addView(root, lp); panel = root;

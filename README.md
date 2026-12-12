@@ -12,6 +12,8 @@ Turn on ADB Debugging on the stick, then from a computer on the same Wi-Fi:
     adb install simple-home.apk
     adb shell appops set local.homeredirect GET_USAGE_STATS allow
     adb shell appops set local.homeredirect SYSTEM_ALERT_WINDOW allow
+    adb shell pm grant local.homeredirect android.permission.READ_EXTERNAL_STORAGE
+    adb shell pm grant local.homeredirect android.permission.WRITE_EXTERNAL_STORAGE
     adb shell am start -n local.homeredirect/.StartActivity
 
 To remove it, uninstall Simple Home in Settings > Applications.
@@ -20,11 +22,17 @@ To remove it, uninstall Simple Home in Settings > Applications.
 
 The app checks this repository's latest release about twice a day. When there is a newer version, the line at the bottom of the screen offers it. Apps from Unknown Sources must be on, and someone has to confirm the update on the TV. Android only accepts updates signed with the same key.
 
+## Monthly cleanup
+
+Lists app caches over 15 MB and leftover installer files in Download, and closes apps left running. Android does not let one app clear another's cache, so each app's settings page opens in turn and the screen says which buttons to press. The button turns yellow 30 days after the last cleanup.
+
 ## Permissions
 
 - Usage access: to notice when Amazon's home screen opens
 - Draw over other apps: to show the app row
 - Internet: only to check for and download updates from this repository
+- Storage: only to find and delete leftover installer files in Download
+- App sizes and closing background apps: for the monthly cleanup
 - Request installs: to hand an update to Android's installer
 
 ## Build and release
