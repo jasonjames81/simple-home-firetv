@@ -7,9 +7,9 @@ import java.util.*;
 public class RedirectService extends Service {
   static final String TAG = "SimpleHome", AMAZON = "com.amazon.tv.launcher";
   static final String[] FIRST = {"com.yupptv.firetv", "com.netflix.ninja", "com.amazon.firebat", "org.smarttube.stable", "com.stremio.one", "com.amazon.cloud9"};
-  static final long POLL_MS = 250, OPEN_TIMEOUT_MS = 12000, AMAZON_MS = 60000;
+  static final long POLL_MS = 250, OPEN_TIMEOUT_MS = 12000, AMAZON_MS = 60000, ASK_MS = 10000;
   private final Handler h = new Handler();
-  private WindowManager wm; private View panel; private TextView status, badge, update; private Updater up;
+  private WindowManager wm; private View panel, ask; private boolean askClosed; private TextView status, badge, update; private Updater up;
   private long seen, openingAt, amazonAt; private String top = ""; private boolean allowAmazon;
   private final Runnable poll = new Runnable() { public void run() {
     try { if (((PowerManager) getSystemService(POWER_SERVICE)).isInteractive()) { check(); up.tick(); } else { allowAmazon = false; badge(); } }
@@ -36,8 +36,33 @@ public class RedirectService extends Service {
     badge();
     if (openingAt != 0 && SystemClock.elapsedRealtime() - openingAt > OPEN_TIMEOUT_MS) { openingAt = 0; hide(); }
   }
+  private void closeAsk() { if (ask != null) { wm.removeView(ask); ask = null; } }
+  /** With 10 s left, offer another minute. "1 more minute" has the focus, so a stray OK press does no harm. */
+  private void askMore() {
+    long left = AMAZON_MS - (SystemClock.elapsedRealtime() - amazonAt);
+    if (!allowAmazon || !AMAZON.equals(top) || left > ASK_MS) { closeAsk(); askClosed = false; return; }
+    if (ask != null || askClosed) return;
+    LinearLayout box = new LinearLayout(this) { @Override public boolean dispatchKeyEvent(KeyEvent e) {
+      if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) { if (e.getAction() == KeyEvent.ACTION_UP) { askClosed = true; closeAsk(); } return true; }
+      return super.dispatchKeyEvent(e);
+    } };
+    box.setOrientation(LinearLayout.VERTICAL); box.setGravity(Gravity.CENTER); box.setPadding(dp(26), dp(18), dp(26), dp(20));
+    GradientDrawable g = new GradientDrawable(); g.setColor(0xF216202B); g.setCornerRadius(dp(14)); g.setStroke(dp(1), 0xFF8A97A5); box.setBackground(g);
+    TextView t = new TextView(this); t.setText("Still using this screen?"); t.setTextSize(20); t.setTextColor(0xFFE8EDF2); t.setPadding(0, 0, 0, dp(14)); box.addView(t);
+    LinearLayout row = new LinearLayout(this); box.addView(row); row.setClipChildren(false); box.setClipChildren(false); box.setClipToPadding(false);
+    TextView more = button("1 more minute"), now = button("Simple Home now");
+    more.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { amazonAt = SystemClock.elapsedRealtime(); closeAsk(); } });
+    now.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { allowAmazon = false; closeAsk(); } });
+    LinearLayout.LayoutParams m = new LinearLayout.LayoutParams(-2, -2); m.rightMargin = dp(16); row.addView(more, m); row.addView(now);
+    WindowManager.LayoutParams lp = new WindowManager.LayoutParams(-2, -2, WindowManager.LayoutParams.TYPE_SYSTEM_ALERT, WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED, PixelFormat.TRANSLUCENT);
+    lp.gravity = Gravity.CENTER; lp.setTitle("SimpleHomeAsk"); wm.addView(box, lp); ask = box; more.requestFocus();
+  }
+  private TextView button(String s) {
+    TextView b = new TextView(this); b.setText(s); b.setTextSize(17); b.setTextColor(0xFFE8EDF2); b.setPadding(dp(18), dp(10), dp(18), dp(10)); focusable(b, 0xFF2A3644); return b;
+  }
   /** Countdown shown over Amazon's screen: Fire OS does not tell other apps about Home presses there. */
   private void badge() {
+    askMore();
     boolean installing = "com.android.packageinstaller".equals(top) && up.prompted();
     if (!installing && (!allowAmazon || !AMAZON.equals(top))) { if (badge != null) { wm.removeView(badge); badge = null; } return; }
     if (badge == null) {
