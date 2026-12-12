@@ -94,7 +94,7 @@ public class RedirectService extends Service {
     amazon.setBackground(circle()); amazon.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { allowAmazon = true; amazonAt = SystemClock.elapsedRealtime(); hide(); } });
     root.addView(amazon, new LinearLayout.LayoutParams(dp(176), dp(176)));
     update = new TextView(this); update.setTextSize(14); update.setGravity(Gravity.CENTER); update.setPadding(dp(16), dp(7), dp(16), dp(7));
-    update.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { up.press(); } }); focusable(update, 0x00000000); paintUpdate();
+    update.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { up.press(); } }); focusable(update, 0x00000000, 1); paintUpdate();
     LinearLayout.LayoutParams ul = new LinearLayout.LayoutParams(-2, -2); ul.topMargin = dp(14); root.addView(update, ul);
     status = new TextView(this); status.setTextSize(16); status.setTextColor(0xFFE8EDF2); status.setPadding(0, dp(4), 0, 0); status.setText(" "); root.addView(status);
     WindowManager.LayoutParams lp = new WindowManager.LayoutParams(-1, -1, WindowManager.LayoutParams.TYPE_SYSTEM_ALERT,
@@ -136,9 +136,10 @@ public class RedirectService extends Service {
     on.setColor(0xFF2E4054); on.setStroke(dp(3), 0xFFFFFFFF); off.setColor(0xFF1F2A36); off.setStroke(dp(2), 0xFF8A97A5);
     StateListDrawable s = new StateListDrawable(); s.addState(new int[]{android.R.attr.state_focused}, on); s.addState(new int[]{}, off); return s;
   }
-  private void focusable(View v, int fill) {
+  private void focusable(View v, int fill) { focusable(v, fill, 0); }
+  private void focusable(View v, int fill, int border) {
     GradientDrawable on = new GradientDrawable(), off = new GradientDrawable(); on.setCornerRadius(dp(8)); off.setCornerRadius(dp(8));
-    on.setColor(0xFF2E4054); on.setStroke(dp(2), 0xFFFFFFFF); off.setColor(fill);
+    on.setColor(0xFF2E4054); on.setStroke(dp(2), 0xFFFFFFFF); off.setColor(fill); if (border > 0) off.setStroke(dp(border), 0xFF8A97A5);
     StateListDrawable s = new StateListDrawable(); s.addState(new int[]{android.R.attr.state_focused}, on); s.addState(new int[]{}, off); v.setBackground(s); v.setFocusable(true); v.setClickable(true);
     v.setOnFocusChangeListener(new View.OnFocusChangeListener() { public void onFocusChange(View x, boolean f) { x.animate().scaleX(f ? 1.06f : 1f).scaleY(f ? 1.06f : 1f).setDuration(120); } });
   }
