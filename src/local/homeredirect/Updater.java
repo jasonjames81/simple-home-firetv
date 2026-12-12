@@ -4,11 +4,11 @@ import java.io.*; import java.net.*; import java.security.MessageDigest; import 
 /** Looks for a newer release on GitHub and hands it to Android's installer, which asks the person at the TV.
  *  Android itself refuses any file that is not signed with the same key as the installed app. */
 class Updater {
-  static final String BASE = "https://github.com/jasonjames81/simple-home-firetv/releases/latest/download/";
+  static final String BASE = "https://github.com/jasonjames81/simple-home-firetv/releases/";
   static final long EVERY_MS = 12 * 3600000L, RETRY_MS = 3600000L;
   interface Listener { void changed(); }
   private final Context c; private final Listener l; private final Handler h = new Handler(Looper.getMainLooper());
-  private int code; private String newName, sha; private boolean busy; private long next;
+  private int code; private String newName, sha; private boolean busy; private long next, askedAt;
   final String version; String text;
   Updater(Context c, Listener l) {
     this.c = c; this.l = l; String v = "?";
@@ -16,6 +16,7 @@ class Updater {
     version = v; text = "Version " + v + "  ·  Check for updates";
   }
   boolean available() { return newName != null; }
+  boolean prompted() { return askedAt != 0 && SystemClock.elapsedRealtime() - askedAt < 300000; }
   void tick() { if (!busy && SystemClock.elapsedRealtime() > next) check(false); }
   void press() { if (busy) return; if (available()) install(); else check(true); }
   void say(final String s) { h.post(new Runnable() { public void run() { text = s; l.changed(); } }); }
@@ -32,7 +33,7 @@ class Updater {
     busy = true; if (asked) say("Checking…");
     new Thread() { @Override public void run() {
       try {
-        JSONObject j = new JSONObject(new String(read(open("update.json").getInputStream(), 65536), "UTF-8"));
+        JSONObject j = new JSONObject(new String(read(open("latest/download/update.json").getInputStream(), 65536), "UTF-8"));
         if (j.getInt("versionCode") > code) { sha = j.getString("sha256"); newName = j.getString("versionName"); say("Update to version " + newName); }
         else { newName = null; say(asked ? "Version " + version + " is up to date" : "Version " + version + "  ·  Check for updates"); }
         done(EVERY_MS);
@@ -45,7 +46,7 @@ class Updater {
     busy = true; say("Downloading…");
     new Thread() { @Override public void run() {
       try {
-        byte[] apk = read(open("simple-home.apk").getInputStream(), 20 << 20);
+        byte[] apk = read(open("download/v" + newName + "/simple-home.apk").getInputStream(), 20 << 20);
         StringBuilder s = new StringBuilder(); for (byte x : MessageDigest.getInstance("SHA-256").digest(apk)) s.append(String.format("%02x", x));
         if (!s.toString().equalsIgnoreCase(sha)) { newName = null; throw new IOException("checksum mismatch"); }
         PackageInstaller pi = c.getPackageManager().getPackageInstaller();
@@ -60,7 +61,7 @@ class Updater {
   }
   void result(Intent i) {
     int st = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
-    if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) { Intent x = i.getParcelableExtra(Intent.EXTRA_INTENT); if (x != null) c.startActivity(x.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
-    else if (st != PackageInstaller.STATUS_SUCCESS) { Log.w("SimpleHome", "install status " + st + " " + i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)); say("Not updated. Press to try again"); }
+    if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) { Intent x = i.getParcelableExtra(Intent.EXTRA_INTENT); if (x != null) { askedAt = SystemClock.elapsedRealtime(); c.startActivity(x.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } }
+    else if (st != PackageInstaller.STATUS_SUCCESS) { askedAt = 0; Log.w("SimpleHome", "install status " + st + " " + i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)); say("Not updated. Press to try again"); }
   }
 }

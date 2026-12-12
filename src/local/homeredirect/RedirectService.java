@@ -38,7 +38,8 @@ public class RedirectService extends Service {
   }
   /** Countdown shown over Amazon's screen: Fire OS does not tell other apps about Home presses there. */
   private void badge() {
-    if (!allowAmazon || !AMAZON.equals(top)) { if (badge != null) { wm.removeView(badge); badge = null; } return; }
+    boolean installing = "com.android.packageinstaller".equals(top) && up.prompted();
+    if (!installing && (!allowAmazon || !AMAZON.equals(top))) { if (badge != null) { wm.removeView(badge); badge = null; } return; }
     if (badge == null) {
       badge = new TextView(this); badge.setTextSize(16); badge.setTextColor(0xFFFFFFFF); badge.setPadding(dp(14), dp(7), dp(14), dp(7));
       GradientDrawable g = new GradientDrawable(); g.setColor(0xE616202B); g.setCornerRadius(dp(18)); g.setStroke(dp(1), 0xFF8A97A5); badge.setBackground(g);
@@ -46,7 +47,7 @@ public class RedirectService extends Service {
           WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, PixelFormat.TRANSLUCENT);
       lp.gravity = Gravity.TOP | Gravity.RIGHT; lp.x = dp(28); lp.y = dp(20); lp.setTitle("SimpleHomeBadge"); wm.addView(badge, lp);
     }
-    String t = "Simple Home screen in " + Math.max(1, (AMAZON_MS - (SystemClock.elapsedRealtime() - amazonAt) + 999) / 1000) + "s";
+    String t = installing ? "To update, press Right and then OK" : "Simple Home screen in " + Math.max(1, (AMAZON_MS - (SystemClock.elapsedRealtime() - amazonAt) + 999) / 1000) + "s";
     if (!t.contentEquals(badge.getText())) badge.setText(t);
   }
   private void paintUpdate() { if (update != null) { update.setText(up.text); update.setTextColor(up.available() ? 0xFFFFC857 : 0xFFB6C0CA); } }
