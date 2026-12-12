@@ -42,7 +42,7 @@ class Updater {
   private void install() {
     if (android.provider.Settings.Secure.getInt(c.getContentResolver(), "install_non_market_apps", 0) != 1) {
       say("First turn on Apps from Unknown Sources: FireTV > Settings > My Fire TV > Developer Options"); return; }
-    busy = true; final long t0 = SystemClock.elapsedRealtime(); say("On the next screen, press Right and then OK to install");
+    busy = true; final long t0 = SystemClock.elapsedRealtime(); say("Wait for the pop-up, and click Install");
     new Thread() { @Override public void run() {
       try {
         byte[] apk = read(open("download/v" + newName + "/simple-home.apk").getInputStream(), 20 << 20);
