@@ -88,11 +88,11 @@ public class RedirectService extends Service {
     for (ResolveInfo r : apps) row.addView(tile(r, w));
     root.addView(row);
     LinearLayout amazon = new LinearLayout(this); amazon.setOrientation(LinearLayout.VERTICAL); amazon.setGravity(Gravity.CENTER);
-    TextView big = new TextView(this); big.setText("FireTV"); big.setTextSize(45); big.setTextColor(0xFFE8EDF2); big.setGravity(Gravity.CENTER); big.setIncludeFontPadding(false); amazon.addView(big);
-    TextView small = new TextView(this); small.setText("home and settings\n(1 minute)"); small.setTextSize(13); small.setTextColor(0xFFB6C0CA); small.setGravity(Gravity.CENTER); small.setPadding(0, dp(4), 0, 0); amazon.addView(small);
+    TextView big = new TextView(this); big.setText("FireTV"); big.setTextSize(36); big.setTextColor(0xFFE8EDF2); big.setGravity(Gravity.CENTER); big.setIncludeFontPadding(false); amazon.addView(big);
+    TextView small = new TextView(this); small.setText("home and settings\n(1 minute)"); small.setTextSize(11); small.setTextColor(0xFFB6C0CA); small.setGravity(Gravity.CENTER); small.setPadding(0, dp(4), 0, 0); amazon.addView(small);
     focusable(amazon, 0xFF1F2A36);
     amazon.setBackground(circle()); amazon.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { allowAmazon = true; amazonAt = SystemClock.elapsedRealtime(); hide(); } });
-    root.addView(amazon, new LinearLayout.LayoutParams(dp(176), dp(176)));
+    root.addView(amazon, new LinearLayout.LayoutParams(dp(141), dp(141)));
     update = new TextView(this); update.setTextSize(14); update.setGravity(Gravity.CENTER); update.setPadding(dp(16), dp(7), dp(16), dp(7));
     update.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { up.press(); } }); focusable(update, 0x00000000, 1); paintUpdate();
     LinearLayout.LayoutParams ul = new LinearLayout.LayoutParams(-2, -2); ul.topMargin = dp(14); root.addView(update, ul);
